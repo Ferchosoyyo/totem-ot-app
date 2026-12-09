@@ -1118,6 +1118,11 @@ function renderSettings(container) {
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="submit" class="btn btn-primary">Guardar y Probar Conexión</button>
             ${
+              drive.isConfigured()
+                ? `<button type="button" class="btn btn-invert" id="copyQuickLinkBtn" title="Copia un enlace para conectar tu otro dispositivo con 1 toque">Copiar Enlace Rápido (Otro Dispositivo)</button>`
+                : ''
+            }
+            ${
               state.settings.folderUrl
                 ? `<a class="btn" href="${esc(state.settings.folderUrl)}" target="_blank" rel="noopener">Abrir Carpeta Drive ↗</a>`
                 : ''
@@ -1190,6 +1195,22 @@ function renderSettings(container) {
       showToast('Código copiado. Pégalo en script.google.com.');
     } catch {
       showToast('No se pudo copiar al portapapeles.');
+    }
+  });
+
+  container.querySelector('#copyQuickLinkBtn')?.addEventListener('click', async () => {
+    try {
+      const payload = JSON.stringify({
+        u: state.settings.driveUrl || '',
+        s: state.settings.driveSecret || ''
+      });
+      const encoded = btoa(unescape(encodeURIComponent(payload)));
+      const base = `${window.location.origin}${window.location.pathname}`;
+      const quickUrl = `${base}#connect=${encoded}`;
+      await navigator.clipboard.writeText(quickUrl);
+      showToast('Enlace rápido copiado. Ábrelo en tu otro teléfono o PC para conectar en 1 toque.');
+    } catch {
+      showToast('No se pudo copiar el enlace rápido.');
     }
   });
 
@@ -1988,6 +2009,25 @@ async function init() {
   state.data.ot = otData;
   state.settings = settings || {};
 
+  // Auto-conectar dispositivo mediante enlace rápido (#connect=...)
+  let connectedViaLink = false;
+  if (window.location.hash && window.location.hash.startsWith('#connect=')) {
+    try {
+      const rawB64 = window.location.hash.slice('#connect='.length);
+      const parsed = JSON.parse(decodeURIComponent(escape(atob(rawB64))));
+      if (parsed && parsed.u && /^https:\/\/script\.google\.com\/macros\/s\/.+/.test(parsed.u)) {
+        state.settings.driveUrl = parsed.u;
+        state.settings.driveSecret = parsed.s || '';
+        await setSetting('driveUrl', state.settings.driveUrl);
+        await setSetting('driveSecret', state.settings.driveSecret);
+        connectedViaLink = true;
+      }
+    } catch (err) {
+      console.warn('Invalid quick-connect link:', err);
+    }
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+
   if (state.settings.driveUrl) {
     drive.configure(state.settings.driveUrl, state.settings.driveSecret || '');
     updateSyncIndicator('synced');
@@ -1997,8 +2037,10 @@ async function init() {
 
   renderAll();
 
-  // Auto-sync on launch & when returning to the app on phone/PC
-  if (drive.isConfigured()) {
+  if (connectedViaLink) {
+    showToast('¡Dispositivo conectado automáticamente con Google Drive!');
+    syncBidirectional(false);
+  } else if (drive.isConfigured()) {
     syncBidirectional(true);
   }
   document.addEventListener('visibilitychange', () => {
