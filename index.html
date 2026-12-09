@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TOTEM // OT — Sistema de Pedidos y Cotizaciones</title>
+  <meta name="description" content="Sistema de gestión de pedidos agrupados, estatus por artículo, cotizaciones y sincronización con Google Drive para TOTEM (Drops/Piezas) y OT Taller.">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'dark';
+    } catch (e) {}
+  </script>
+  <meta name="theme-color" content="#131211">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <!-- Barra de Registro de Color (Manual de Marca 06-C) -->
+  <div class="print-colorbar" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+  </div>
+
+  <!-- Header Principal -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-identity" id="brandIdentity">
+        <!-- TOTEM Wordmark (visible cuando space=totem) -->
+        <div class="brand-logo-wrap" id="logoTotem">
+          <img src="./assets/totem-blanco.png" alt="TOTEM" class="logo-for-dark">
+          <img src="./assets/totem-negro.png" alt="TOTEM" class="logo-for-light">
+        </div>
+        <!-- OT Isotipo (visible cuando space=ot) -->
+        <div class="brand-logo-wrap is-ot" id="logoOt" hidden>
+          <img src="./assets/ot-blanco.png" alt="OT Taller" class="logo-for-dark">
+          <img src="./assets/ot-negro.png" alt="OT Taller" class="logo-for-light">
+        </div>
+        <div class="brand-divider" aria-hidden="true"></div>
+        <div class="brand-meta">
+          <span class="brand-sub" id="brandSubTitle"><strong>DROPS / PIEZAS</strong></span>
+          <span class="brand-sub" id="brandSubDesc">COLECCIONES PROPIAS</span>
+        </div>
+      </div>
+
+      <!-- Selector Separado: TOTEM vs OT -->
+      <div class="space-switcher" role="group" aria-label="Cambiar apartado">
+        <button type="button" class="space-btn" id="switchTotem" data-space="totem" aria-pressed="true">
+          <span class="space-dot" aria-hidden="true"></span>
+          <span>TOTEM</span>
+        </button>
+        <button type="button" class="space-btn" id="switchOt" data-space="ot" aria-pressed="false">
+          <span class="space-dot" aria-hidden="true"></span>
+          <span>OT TALLER</span>
+        </button>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="sync-pill" id="headerSyncBtn" data-state="local" title="Sincronizar con Google Drive">
+          <span class="sync-led" aria-hidden="true"></span>
+          <span class="sync-text" id="headerSyncLabel">SOLO LOCAL</span>
+        </button>
+        <button type="button" class="icon-btn" id="quickThemeBtn" title="Cambiar modo oscuro / claro" aria-label="Cambiar tema">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navegación Desktop -->
+    <nav class="desktop-tabs" aria-label="Secciones principales">
+      <div class="desktop-tabs-inner">
+        <div class="tab-list" role="tablist">
+          <button type="button" class="tab-btn" role="tab" data-tab="orders" aria-selected="true">
+            <span>Pedidos</span>
+            <span class="tab-count" id="tabOrdersCount">0</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" data-tab="quotes" aria-selected="false">
+            <span>Cotizaciones</span>
+            <span class="tab-count" id="tabQuotesCount">0</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" data-tab="settings" aria-selected="false">
+            <span>Drive y Ajustes</span>
+          </button>
+        </div>
+        <div class="space-ribbon-tag" id="spaceRibbonTag">
+          <span>STACK YOUR STORY /// MODO TOTEM</span>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="app-main" id="appMain">
+    <!-- Renderizado dinámicamente por js/app.js -->
+  </main>
+
+  <!-- Navegación Inferior Móvil -->
+  <nav class="mobile-nav" aria-label="Navegación móvil">
+    <button type="button" class="mobile-nav-btn" data-tab="orders" aria-selected="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+        <path d="m3.3 7 8.7 5 8.7-5M12 22V12"></path>
+      </svg>
+      <span>Pedidos</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="quotes" aria-selected="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <path d="M14 2v6h6M8 13h8M8 17h5"></path>
+      </svg>
+      <span>Cotizaciones</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="settings" aria-selected="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+      </svg>
+      <span>Drive</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODALES NATIVOS (<dialog>) ==================== -->
+
+  <!-- 1. Modal Crear / Editar Pedido (Grupo) -->
+  <dialog id="orderDialog" closedby="any" aria-labelledby="orderDialogTitle">
+    <div class="dialog-head">
+      <h1 id="orderDialogTitle">Nuevo Pedido</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="orderDialog" aria-label="Cerrar">✕</button>
+    </div>
+    <form id="orderForm" class="dialog-body form-stack">
+      <input type="hidden" id="orderEditId">
+      <div class="field">
+        <label for="orderClient">Nombre del Pedido / Cliente *</label>
+        <input type="text" id="orderClient" required placeholder="Ej: Pedido Cliente A — Drop 004" autofocus>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="orderPhone">WhatsApp / Teléfono</label>
+          <input type="tel" id="orderPhone" placeholder="Ej: +58 412 0000000">
+        </div>
+        <div class="field">
+          <label for="orderDueDate">Fecha de Entrega</label>
+          <input type="date" id="orderDueDate">
+        </div>
+      </div>
+      <div class="field">
+        <label for="orderNotes">Notas del Pedido</label>
+        <textarea id="orderNotes" placeholder="Dirección, adelanto pagado, detalles generales del cliente..."></textarea>
+      </div>
+    </form>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="orderDialog">Cancelar</button>
+      <button type="submit" form="orderForm" class="btn btn-primary" id="orderSaveBtn">Guardar Pedido</button>
+    </div>
+  </dialog>
+
+  <!-- 2. Modal Crear / Editar Artículo dentro de un Pedido -->
+  <dialog id="itemDialog" closedby="any" aria-labelledby="itemDialogTitle">
+    <div class="dialog-head">
+      <h1 id="itemDialogTitle">Agregar Artículo</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="itemDialog" aria-label="Cerrar">✕</button>
+    </div>
+    <form id="itemForm" class="dialog-body form-stack">
+      <input type="hidden" id="itemEditId">
+      <div class="field">
+        <label for="itemName">Prenda / Artículo *</label>
+        <input type="text" id="itemName" required placeholder="Ej: Franela A — Oversize 240g" autofocus>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="itemSize">Talla *</label>
+          <select id="itemSize">
+            <option value="XS">XS</option>
+            <option value="S">S</option>
+            <option value="M" selected>M</option>
+            <option value="L">L</option>
+            <option value="XL">XL</option>
+            <option value="XXL">XXL</option>
+            <option value="ÚNICA">ÚNICA</option>
+            <option value="VARIAS">VARIAS</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="itemQty">Cantidad *</label>
+          <input type="number" id="itemQty" min="1" value="1" required>
+        </div>
+        <div class="field">
+          <label for="itemPrice">Precio Unit. ($)</label>
+          <input type="number" id="itemPrice" min="0" step="0.01" placeholder="0.00">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="itemColor">Color / Tela</label>
+          <input type="text" id="itemColor" placeholder="Ej: Asfalto / Hueso / Negro">
+        </div>
+        <div class="field">
+          <label for="itemTechnique">Técnica</label>
+          <input type="text" id="itemTechnique" placeholder="Ej: DTF Espalda, Sublimación">
+        </div>
+      </div>
+      <div class="field">
+        <label for="itemStatus">Estatus del Artículo</label>
+        <select id="itemStatus">
+          <option value="pendiente">PENDIENTE</option>
+          <option value="diseno">EN DISEÑO</option>
+          <option value="produccion">EN PRODUCCIÓN</option>
+          <option value="listo">LISTO</option>
+          <option value="entregado">ENTREGADO</option>
+        </select>
+      </div>
+
+      <!-- Imágenes de Referencia -->
+      <div class="field">
+        <label>Imágenes de Referencia (Se guardan en Drive)</label>
+        <label class="upload-zone" for="itemImageInput">
+          <span class="t-mono t-accent">+ SUBIR IMÁGENES / FOTO DEL DISEÑO</span>
+          <span class="t-muted" style="font-size: 0.78rem;">Puedes seleccionar una o varias imágenes (se optimizan automáticamente)</span>
+          <input type="file" id="itemImageInput" accept="image/*" multiple hidden>
+        </label>
+        <div class="editable-thumbs" id="itemThumbsPreview"></div>
+      </div>
+
+      <!-- Enlaces de Referencia -->
+      <div class="field">
+        <label>Enlaces de Referencia (Drive, Canva, Instagram, Pinterest)</label>
+        <div class="link-row-editor">
+          <input type="url" id="itemNewLinkInput" placeholder="https://...">
+          <button type="button" class="btn btn-sm" id="addLinkBtn">+ Añadir</button>
+        </div>
+        <div class="ref-links" id="itemLinksPreview" style="margin-top: 6px;"></div>
+      </div>
+
+      <div class="field">
+        <label for="itemNotes">Notas de Diseño / Medidas</label>
+        <textarea id="itemNotes" placeholder="Ej: Logo pecho 10cm, espalda 28cm, etiqueta cuello OT..."></textarea>
+      </div>
+    </form>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="itemDialog">Cancelar</button>
+      <button type="submit" form="itemForm" class="btn btn-primary" id="itemSaveBtn">Guardar Artículo</button>
+    </div>
+  </dialog>
+
+  <!-- 3. Modal Crear / Editar Cotización -->
+  <dialog id="quoteDialog" closedby="any" aria-labelledby="quoteDialogTitle">
+    <div class="dialog-head">
+      <h1 id="quoteDialogTitle">Nueva Cotización</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="quoteDialog" aria-label="Cerrar">✕</button>
+    </div>
+    <form id="quoteForm" class="dialog-body form-stack">
+      <input type="hidden" id="quoteEditId">
+      <div class="form-row">
+        <div class="field">
+          <label for="quoteClient">Cliente *</label>
+          <input type="text" id="quoteClient" required placeholder="Nombre del cliente o marca" autofocus>
+        </div>
+        <div class="field">
+          <label for="quotePhone">WhatsApp / Teléfono</label>
+          <input type="tel" id="quotePhone" placeholder="+58 412 0000000">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="quoteStatus">Estatus</label>
+          <select id="quoteStatus">
+            <option value="borrador">BORRADOR</option>
+            <option value="enviada">ENVIADA</option>
+            <option value="aprobada">APROBADA</option>
+            <option value="rechazada">RECHAZADA</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="quoteCurrency">Moneda</label>
+          <select id="quoteCurrency">
+            <option value="$">USD ($)</option>
+            <option value="Bs ">VES (Bs)</option>
+            <option value="€">EUR (€)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="quoteValidUntil">Válida Hasta</label>
+          <input type="date" id="quoteValidUntil">
+        </div>
+      </div>
+
+      <div class="field">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label>Artículos / Conceptos</label>
+          <button type="button" class="btn btn-sm" id="addQuoteLineBtn">+ Línea</button>
+        </div>
+        <div class="quote-lines-editor" id="quoteLinesEditor"></div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="quoteDiscount">Descuento (%)</label>
+          <input type="number" id="quoteDiscount" min="0" max="100" step="1" value="0">
+        </div>
+        <div class="field">
+          <label for="quoteExtra">Costo Extra / Envío</label>
+          <input type="number" id="quoteExtra" min="0" step="0.01" value="0">
+        </div>
+      </div>
+
+      <div class="quote-total-row">
+        <span class="t-mono t-muted">TOTAL ESTIMADO</span>
+        <span class="quote-total-amount" id="quoteLiveTotal">$0.00</span>
+      </div>
+
+      <div class="field">
+        <label for="quoteNotes">Condiciones / Notas</label>
+        <textarea id="quoteNotes" placeholder="Ej: 50% de adelanto para iniciar producción. Entrega en 5 días hábiles."></textarea>
+      </div>
+    </form>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="quoteDialog">Cancelar</button>
+      <button type="submit" form="quoteForm" class="btn btn-primary">Guardar Cotización</button>
+    </div>
+  </dialog>
+
+  <!-- 4. Modal Confirmación de Eliminación (con opción de borrar archivos de Google Drive) -->
+  <dialog id="confirmDeleteDialog" aria-labelledby="confirmDeleteTitle">
+    <div class="dialog-head">
+      <h1 id="confirmDeleteTitle">Confirmar Eliminación</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="confirmDeleteDialog" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="dialog-body form-stack">
+      <p id="confirmDeleteText" style="margin:0;"></p>
+      <label class="checkbox-card" id="deleteDriveOptionWrap">
+        <input type="checkbox" id="deleteFromDriveCheckbox" checked>
+        <div>
+          <strong style="display:block; font-size:0.9rem;">Borrar también imágenes y archivos en Google Drive</strong>
+          <span class="t-muted" style="font-size:0.8rem;" id="deleteDriveCountNote">Libera espacio automáticamente en tu nube de Drive.</span>
+        </div>
+      </label>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="confirmDeleteDialog" autofocus>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="confirmDeleteExecuteBtn">Eliminar</button>
+    </div>
+  </dialog>
+
+  <!-- 5. Lightbox para Inspeccionar Imágenes de Referencia -->
+  <dialog id="lightboxDialog" class="dialog-lightbox" closedby="any" aria-labelledby="lightboxTitle">
+    <div class="dialog-head" style="background:#1B1A18; border-color:#3A3833;">
+      <h1 id="lightboxTitle" style="color:#ECE6DA;">Referencia de Diseño</h1>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <a id="lightboxDriveLink" href="#" target="_blank" rel="noopener" class="btn btn-sm" hidden>Abrir en Drive ↗</a>
+        <button type="button" class="btn btn-sm" data-close-dialog="lightboxDialog" aria-label="Cerrar">✕</button>
+      </div>
+    </div>
+    <div class="lightbox-img-wrap">
+      <img id="lightboxImg" src="" alt="Referencia de diseño">
+    </div>
+  </dialog>
+
+  <!-- Región de Notificaciones (Toast con popover="manual" + live region fallback) -->
+  <div id="toastRegion" class="toast-region" role="region" aria-label="Notificaciones"></div>
+  <div id="srLiveRegion" class="sr-only" aria-live="polite"></div>
+
+  <!-- Hoja de Impresión PDF para Cotizaciones -->
+  <section id="printSheet" class="print-sheet" aria-hidden="true"></section>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
