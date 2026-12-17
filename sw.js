@@ -1,4 +1,4 @@
-const CACHE_NAME = 'totem-ot-v2';
+const CACHE_NAME = 'totem-ot-v3';
 const ASSETS = [
   './',
   './index.html',

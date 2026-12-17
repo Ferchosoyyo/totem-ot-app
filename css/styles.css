@@ -429,7 +429,7 @@ a:hover {
   background: var(--bg-surface);
   border-top: 1px solid var(--border-strong);
   z-index: 45;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
@@ -1130,6 +1130,167 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* ==========================================================================
+   FINANZAS (CAPITAL EN USD Y BS + MOVIMIENTOS)
+   ========================================================================== */
+.capital-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.capital-card {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.capital-card.is-highlight {
+  border-top: 3px solid var(--senal);
+}
+
+.capital-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.capital-amount {
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 4.5vw, 2.8rem);
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: 0.01em;
+}
+
+.capital-amount.is-negative {
+  color: var(--accent-text);
+}
+
+.capital-breakdown {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
+
+.val-in {
+  color: var(--st-ready);
+  font-weight: 600;
+}
+
+.val-out {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.rate-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  margin-bottom: 18px;
+}
+
+.rate-input-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rate-input-group input {
+  width: 120px;
+  padding: 7px 10px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+}
+
+.finance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.finance-row {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.finance-row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finance-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.finance-concept {
+  font-weight: 600;
+  font-size: 0.98rem;
+  margin: 0;
+}
+
+.finance-row-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.finance-amount {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 900;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+.finance-amount.is-in {
+  color: var(--st-ready);
+}
+
+.finance-amount.is-out {
+  color: var(--accent-text);
+}
+
+.status-chip[data-status="ingreso"] {
+  color: var(--st-ready);
+}
+
+.status-chip[data-status="pago"] {
+  color: var(--accent-text);
 }
 
 /* ==========================================================================

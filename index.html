@@ -88,6 +88,10 @@
             <span>Cotizaciones</span>
             <span class="tab-count" id="tabQuotesCount">0</span>
           </button>
+          <button type="button" class="tab-btn" role="tab" data-tab="finances" aria-selected="false">
+            <span>Finanzas</span>
+            <span class="tab-count" id="tabFinancesCount">0</span>
+          </button>
           <button type="button" class="tab-btn" role="tab" data-tab="settings" aria-selected="false">
             <span>Drive y Ajustes</span>
           </button>
@@ -119,6 +123,12 @@
         <path d="M14 2v6h6M8 13h8M8 17h5"></path>
       </svg>
       <span>Cotizaciones</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="finances" aria-selected="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+      </svg>
+      <span>Finanzas</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-tab="settings" aria-selected="false">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -325,6 +335,86 @@
     <div class="dialog-foot">
       <button type="button" class="btn" data-close-dialog="quoteDialog">Cancelar</button>
       <button type="submit" form="quoteForm" class="btn btn-primary">Guardar Cotización</button>
+    </div>
+  </dialog>
+
+  <!-- 3B. Modal Registrar / Editar Movimiento de Finanzas -->
+  <dialog id="financeDialog" closedby="any" aria-labelledby="financeDialogTitle">
+    <div class="dialog-head">
+      <h1 id="financeDialogTitle">Registrar Movimiento</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="financeDialog" aria-label="Cerrar">✕</button>
+    </div>
+    <form id="financeForm" class="dialog-body form-stack">
+      <input type="hidden" id="financeEditId">
+      <input type="hidden" id="financeEditSpace">
+      <div class="form-row">
+        <div class="field">
+          <label for="financeType">Tipo de Movimiento *</label>
+          <select id="financeType" required>
+            <option value="ingreso">+ INGRESO (Entrada)</option>
+            <option value="pago">- PAGO / EGRESO (Salida)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="financeCurrency">Moneda *</label>
+          <select id="financeCurrency" required>
+            <option value="USD">Dólares (USD $)</option>
+            <option value="VES">Bolívares (Bs)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="financeAmount">Monto *</label>
+          <input type="number" id="financeAmount" min="0.01" step="0.01" required placeholder="0.00" autofocus>
+        </div>
+        <div class="field">
+          <label for="financeDate">Fecha *</label>
+          <input type="date" id="financeDate" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="financeConcept">Concepto / Descripción *</label>
+        <input type="text" id="financeConcept" required placeholder="Ej: Abono 50% Pedido Cliente A, Compra de telas, Pago DTF...">
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="financeCategory">Categoría</label>
+          <select id="financeCategory">
+            <option value="Venta / Pedido">Venta / Pedido</option>
+            <option value="Adelanto / Abono">Adelanto / Abono</option>
+            <option value="Materiales / Telas">Materiales / Telas</option>
+            <option value="Estampado / DTF">Estampado / DTF</option>
+            <option value="Envío / Delivery">Envío / Delivery</option>
+            <option value="Servicios / Taller">Servicios / Taller</option>
+            <option value="Retiro / Capital">Retiro / Capital</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="financeMethod">Método de Pago</label>
+          <select id="financeMethod">
+            <option value="Pago Móvil">Pago Móvil</option>
+            <option value="Efectivo">Efectivo</option>
+            <option value="Zelle">Zelle</option>
+            <option value="Binance / USDT">Binance / USDT</option>
+            <option value="Transferencia">Transferencia</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="financeNotes">Notas / Referencia (Opcional)</label>
+        <textarea id="financeNotes" placeholder="Número de referencia, proveedor, cliente o detalles..."></textarea>
+      </div>
+    </form>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="financeDialog">Cancelar</button>
+      <button type="submit" form="financeForm" class="btn btn-primary" id="financeSaveBtn">Guardar Movimiento</button>
     </div>
   </dialog>
 

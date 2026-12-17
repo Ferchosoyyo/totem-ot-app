@@ -53,11 +53,14 @@ const drive = new DriveSyncClient();
 
 const state = {
   space: localStorage.getItem('totem_active_space') === 'ot' ? 'ot' : 'totem',
-  tab: 'orders', // 'orders' | 'quotes' | 'settings'
+  tab: 'orders', // 'orders' | 'quotes' | 'finances' | 'settings'
   selectedOrderId: null,
   orderSearch: '',
   orderFilter: 'all',
   quoteSearch: '',
+  financeSearch: '',
+  financeFilter: 'all', // 'all' | 'ingreso' | 'pago' | 'USD' | 'VES'
+  financeScope: 'current', // 'current' | 'combined'
   syncState: 'local', // 'local' | 'syncing' | 'synced' | 'error'
   settings: {},
   data: {
@@ -315,20 +318,25 @@ async function syncBidirectional(silent = false) {
       const localData = state.data[sp];
       const remoteData = remote[sp];
 
-      if (!remoteData && (localData.orders.length || localData.quotes.length)) {
+      if (!remoteData && (localData.orders.length || localData.quotes.length || (localData.finances?.length || 0))) {
         // First push from local to Drive
         await uploadPendingImagesForSpace(sp);
         await drive.pushSpace(sp, state.data[sp]);
       } else if (remoteData) {
         const localTime = Date.parse(localData.updatedAt || 0) || 0;
         const remoteTime = Date.parse(remoteData.updatedAt || 0) || 0;
-        const localHasData = localData.orders.length > 0 || localData.quotes.length > 0;
-        const remoteHasData = (remoteData.orders?.length || 0) > 0 || (remoteData.quotes?.length || 0) > 0;
+        const localHasData =
+          localData.orders.length > 0 || localData.quotes.length > 0 || (localData.finances?.length || 0) > 0;
+        const remoteHasData =
+          (remoteData.orders?.length || 0) > 0 ||
+          (remoteData.quotes?.length || 0) > 0 ||
+          (remoteData.finances?.length || 0) > 0;
 
         if (remoteTime > localTime || (!localHasData && remoteHasData)) {
           state.data[sp] = await saveSpaceData(sp, {
             ...createEmptySpace(sp),
             ...remoteData,
+            finances: Array.isArray(remoteData.finances) ? remoteData.finances : [],
             id: sp
           });
         } else if (localTime > remoteTime) {
@@ -391,8 +399,10 @@ function updateHeaderCounts() {
   const sp = currentSpaceData();
   const ordersEl = document.getElementById('tabOrdersCount');
   const quotesEl = document.getElementById('tabQuotesCount');
+  const financesEl = document.getElementById('tabFinancesCount');
   if (ordersEl) ordersEl.textContent = String((sp.orders || []).length);
   if (quotesEl) quotesEl.textContent = String((sp.quotes || []).length);
+  if (financesEl) financesEl.textContent = String((sp.finances || []).length);
 }
 
 function switchSpace(newSpace) {
@@ -402,6 +412,7 @@ function switchSpace(newSpace) {
   state.orderSearch = '';
   state.orderFilter = 'all';
   state.quoteSearch = '';
+  state.financeSearch = '';
   try { localStorage.setItem('totem_active_space', newSpace); } catch {}
   renderAll();
 }
@@ -430,6 +441,8 @@ function renderMain() {
     }
   } else if (state.tab === 'quotes') {
     renderQuotesList(main);
+  } else if (state.tab === 'finances') {
+    renderFinances(main);
   } else {
     renderSettings(main);
   }
@@ -1064,6 +1077,366 @@ function renderQuotesList(container) {
       if (qt) await convertQuoteToOrder(qt);
     });
   });
+}
+
+/* ==========================================================================
+   VISTA 3B: FINANZAS (CAPITAL EN USD Y BS + INGRESOS Y PAGOS)
+   ========================================================================== */
+function computeFinanceSummary(entries) {
+  let usdIn = 0;
+  let usdOut = 0;
+  let vesIn = 0;
+  let vesOut = 0;
+  for (const e of entries) {
+    const amt = Number(e.amount) || 0;
+    if (e.currency === 'VES') {
+      if (e.type === 'pago') vesOut += amt;
+      else vesIn += amt;
+    } else {
+      if (e.type === 'pago') usdOut += amt;
+      else usdIn += amt;
+    }
+  }
+  return {
+    usdIn,
+    usdOut,
+    usdBalance: usdIn - usdOut,
+    vesIn,
+    vesOut,
+    vesBalance: vesIn - vesOut
+  };
+}
+
+function getFinanceEntriesForScope() {
+  if (state.financeScope === 'combined') {
+    const totemList = (state.data.totem.finances || []).map((e) => ({ ...e, _space: 'totem' }));
+    const otList = (state.data.ot.finances || []).map((e) => ({ ...e, _space: 'ot' }));
+    return [...totemList, ...otList].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }
+  return (currentSpaceData().finances || [])
+    .map((e) => ({ ...e, _space: state.space }))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+function renderFinances(container) {
+  const meta = SPACE_META[state.space];
+  const entries = getFinanceEntriesForScope();
+  const summary = computeFinanceSummary(entries);
+  const rate = Number(state.settings.exchangeRate) || 0;
+  const combinedUsdEquiv = rate > 0 ? summary.usdBalance + summary.vesBalance / rate : null;
+
+  const q = state.financeSearch.trim().toLowerCase();
+  const filtered = entries.filter((item) => {
+    if (state.financeFilter === 'ingreso' && item.type !== 'ingreso') return false;
+    if (state.financeFilter === 'pago' && item.type !== 'pago') return false;
+    if (state.financeFilter === 'USD' && item.currency !== 'USD') return false;
+    if (state.financeFilter === 'VES' && item.currency !== 'VES') return false;
+    if (!q) return true;
+    return (
+      (item.concept || '').toLowerCase().includes(q) ||
+      (item.category || '').toLowerCase().includes(q) ||
+      (item.method || '').toLowerCase().includes(q) ||
+      (item.notes || '').toLowerCase().includes(q)
+    );
+  });
+
+  const scopeLabel = state.financeScope === 'combined' ? 'TOTEM + OT (TOTAL)' : meta.name;
+
+  container.innerHTML = `
+    <section class="section-hero">
+      <div class="section-hero-title">
+        <span class="hero-kicker">
+          <svg class="reg-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="6"></circle><path d="M12 2v20M2 12h20"></path>
+          </svg>
+          <span>${esc(scopeLabel)} /// CONTROL DE CAPITAL</span>
+        </span>
+        <h1>Finanzas ${esc(state.financeScope === 'combined' ? 'Totales' : meta.name)}</h1>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" id="newIncomeBtn">+ Ingreso</button>
+        <button type="button" class="btn btn-invert" id="newPaymentBtn">− Pago</button>
+      </div>
+    </section>
+
+    <!-- Selector de vista: Solo apartado actual vs Total combinado -->
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+      <div class="filter-pills" role="group" aria-label="Alcance de finanzas">
+        <button type="button" class="filter-pill" data-fin-scope="current" aria-pressed="${state.financeScope === 'current'}">Solo ${esc(meta.name)}</button>
+        <button type="button" class="filter-pill" data-fin-scope="combined" aria-pressed="${state.financeScope === 'combined'}">Combinado (TOTEM + OT)</button>
+      </div>
+      <span class="t-mono t-muted">${entries.length} MOVIMIENTO(S) REGISTRADO(S)</span>
+    </div>
+
+    <!-- Tarjetas de Capital Disponible -->
+    <div class="capital-grid">
+      <article class="capital-card is-highlight">
+        <div class="capital-card-top">
+          <span class="t-mono t-muted">CAPITAL DISPONIBLE USD</span>
+          <span class="code-badge">USD $</span>
+        </div>
+        <div class="capital-amount ${summary.usdBalance < 0 ? 'is-negative' : ''}">
+          ${summary.usdBalance < 0 ? '−' : ''}${esc(formatMoney(Math.abs(summary.usdBalance), '$'))}
+        </div>
+        <div class="capital-breakdown">
+          <span>INGRESOS: <span class="val-in">+${esc(formatMoney(summary.usdIn, '$'))}</span></span>
+          <span>PAGOS: <span class="val-out">−${esc(formatMoney(summary.usdOut, '$'))}</span></span>
+        </div>
+      </article>
+
+      <article class="capital-card is-highlight">
+        <div class="capital-card-top">
+          <span class="t-mono t-muted">CAPITAL DISPONIBLE BOLÍVARES</span>
+          <span class="code-badge">VES Bs</span>
+        </div>
+        <div class="capital-amount ${summary.vesBalance < 0 ? 'is-negative' : ''}">
+          ${summary.vesBalance < 0 ? '−' : ''}${esc(formatMoney(Math.abs(summary.vesBalance), 'Bs '))}
+        </div>
+        <div class="capital-breakdown">
+          <span>INGRESOS: <span class="val-in">+${esc(formatMoney(summary.vesIn, 'Bs '))}</span></span>
+          <span>PAGOS: <span class="val-out">−${esc(formatMoney(summary.vesOut, 'Bs '))}</span></span>
+        </div>
+      </article>
+
+      ${
+        combinedUsdEquiv !== null
+          ? `
+        <article class="capital-card">
+          <div class="capital-card-top">
+            <span class="t-mono t-muted">CAPITAL TOTAL EQUIVALENTE</span>
+            <span class="code-badge">USD + BS</span>
+          </div>
+          <div class="capital-amount ${combinedUsdEquiv < 0 ? 'is-negative' : ''}">
+            ${combinedUsdEquiv < 0 ? '−' : ''}${esc(formatMoney(Math.abs(combinedUsdEquiv), '$'))}
+          </div>
+          <div class="capital-breakdown">
+            <span>TASA REF.: ${esc(rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} Bs/$</span>
+            <span class="t-accent">UNIFICADO</span>
+          </div>
+        </article>
+      `
+          : ''
+      }
+    </div>
+
+    <!-- Barra de Tasa de Referencia Opcional -->
+    <div class="rate-bar">
+      <div>
+        <span class="t-mono" style="display:block;">TASA DE REFERENCIA (OPCIONAL)</span>
+        <span class="t-muted" style="font-size:0.8rem;">Coloca la tasa Bs/$ del día para ver tu capital total unificado en dólares.</span>
+      </div>
+      <div class="rate-input-group">
+        <label for="exchangeRateInput" class="t-mono t-muted">1 $ =</label>
+        <input type="number" id="exchangeRateInput" min="0" step="0.01" value="${rate > 0 ? esc(rate) : ''}" placeholder="Ej: 52.50">
+        <span class="t-mono t-muted">Bs</span>
+        <button type="button" class="btn btn-sm" id="saveRateBtn">Aplicar</button>
+      </div>
+    </div>
+
+    <!-- Buscador y Filtros -->
+    <div class="toolbar">
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input type="search" id="financeSearchInput" value="${esc(state.financeSearch)}" placeholder="Buscar concepto, categoría, método o nota...">
+      </div>
+      <div class="filter-pills" role="group" aria-label="Filtrar movimientos">
+        ${[
+          { id: 'all', label: 'Todos' },
+          { id: 'ingreso', label: 'Ingresos' },
+          { id: 'pago', label: 'Pagos' },
+          { id: 'USD', label: 'USD ($)' },
+          { id: 'VES', label: 'Bs' }
+        ]
+          .map(
+            (f) =>
+              `<button type="button" class="filter-pill" data-fin-filter="${f.id}" aria-pressed="${state.financeFilter === f.id}">${f.label}</button>`
+          )
+          .join('')}
+      </div>
+    </div>
+
+    ${
+      filtered.length === 0
+        ? `
+      <div class="empty-state">
+        <span class="empty-state-tape">/// SIN MOVIMIENTOS ${state.financeFilter !== 'all' || q ? 'CON ESTE FILTRO' : 'TODAVÍA'} ///</span>
+        <p class="t-muted" style="margin:0; max-width:440px;">
+          Registra tus ingresos y pagos en dólares ($) o bolívares (Bs) para conocer siempre tu capital real disponible.
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:6px;">
+          <button type="button" class="btn btn-primary" id="emptyNewIncomeBtn">+ Registrar Ingreso</button>
+          <button type="button" class="btn" id="emptyNewPaymentBtn">− Registrar Pago</button>
+        </div>
+      </div>
+    `
+        : `
+      <div class="finance-list">
+        ${filtered
+          .map((item) => {
+            const isOut = item.type === 'pago';
+            const curSymbol = item.currency === 'VES' ? 'Bs ' : '$';
+            return `
+              <article class="finance-row">
+                <div class="finance-row-left">
+                  <div class="finance-row-head">
+                    <span class="status-chip" data-status="${isOut ? 'pago' : 'ingreso'}">${isOut ? '− PAGO' : '+ INGRESO'}</span>
+                    ${state.financeScope === 'combined' ? `<span class="code-badge">${item._space === 'ot' ? 'OT' : 'TOTEM'}</span>` : ''}
+                    <span class="t-mono t-muted">${esc(formatDateShort(item.date))}</span>
+                  </div>
+                  <p class="finance-concept">${esc(item.concept)}</p>
+                  <div class="item-specs">
+                    ${item.category ? `<span class="spec-tag">${esc(item.category)}</span>` : ''}
+                    ${item.method ? `<span class="spec-tag">${esc(item.method)}</span>` : ''}
+                  </div>
+                  ${item.notes ? `<span class="t-muted" style="font-size:0.82rem;">${esc(item.notes)}</span>` : ''}
+                </div>
+                <div class="finance-row-right">
+                  <span class="finance-amount ${isOut ? 'is-out' : 'is-in'}">
+                    ${isOut ? '−' : '+'}${esc(formatMoney(item.amount, curSymbol))}
+                  </span>
+                  <button type="button" class="btn btn-sm" data-edit-fin="${esc(item.id)}" data-fin-space="${esc(item._space)}">Editar</button>
+                  <button type="button" class="btn btn-sm btn-danger" data-delete-fin="${esc(item.id)}" data-fin-space="${esc(item._space)}" aria-label="Eliminar movimiento">✕</button>
+                </div>
+              </article>
+            `;
+          })
+          .join('')}
+      </div>
+    `
+    }
+  `;
+
+  container.querySelector('#newIncomeBtn')?.addEventListener('click', () => openFinanceModal(null, 'ingreso'));
+  container.querySelector('#newPaymentBtn')?.addEventListener('click', () => openFinanceModal(null, 'pago'));
+  container.querySelector('#emptyNewIncomeBtn')?.addEventListener('click', () => openFinanceModal(null, 'ingreso'));
+  container.querySelector('#emptyNewPaymentBtn')?.addEventListener('click', () => openFinanceModal(null, 'pago'));
+
+  container.querySelectorAll('[data-fin-scope]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.financeScope = btn.dataset.finScope;
+      renderFinances(container);
+    });
+  });
+
+  container.querySelectorAll('[data-fin-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.financeFilter = btn.dataset.finFilter;
+      renderFinances(container);
+    });
+  });
+
+  const searchInput = container.querySelector('#financeSearchInput');
+  searchInput?.addEventListener('input', (e) => {
+    state.financeSearch = e.target.value;
+    renderFinances(container);
+    const next = container.querySelector('#financeSearchInput');
+    if (next) {
+      next.focus();
+      next.setSelectionRange(next.value.length, next.value.length);
+    }
+  });
+
+  container.querySelector('#saveRateBtn')?.addEventListener('click', async () => {
+    const val = parseFloat(document.getElementById('exchangeRateInput').value) || 0;
+    state.settings.exchangeRate = val > 0 ? val : '';
+    await setSetting('exchangeRate', state.settings.exchangeRate);
+    renderFinances(container);
+    showToast(val > 0 ? `Tasa actualizada a ${val} Bs/$.` : 'Tasa de referencia borrada.');
+  });
+
+  container.querySelectorAll('[data-edit-fin]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const spId = btn.dataset.finSpace || state.space;
+      const entry = (state.data[spId].finances || []).find((x) => x.id === btn.dataset.editFin);
+      if (entry) openFinanceModal(entry, entry.type, spId);
+    });
+  });
+
+  container.querySelectorAll('[data-delete-fin]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const spId = btn.dataset.finSpace || state.space;
+      const entry = (state.data[spId].finances || []).find((x) => x.id === btn.dataset.deleteFin);
+      if (entry) requestDeleteFinance(entry, spId);
+    });
+  });
+}
+
+function openFinanceModal(entry = null, defaultType = 'ingreso', targetSpace = state.space) {
+  const dialog = document.getElementById('financeDialog');
+  const meta = SPACE_META[targetSpace];
+  const type = entry ? entry.type : defaultType;
+  document.getElementById('financeDialogTitle').textContent = entry
+    ? `Editar Movimiento — ${meta.name}`
+    : `${type === 'pago' ? 'Registrar Pago' : 'Registrar Ingreso'} — ${meta.name}`;
+  document.getElementById('financeEditId').value = entry ? entry.id : '';
+  document.getElementById('financeEditSpace').value = targetSpace;
+  document.getElementById('financeType').value = type;
+  document.getElementById('financeCurrency').value = entry ? entry.currency || 'USD' : 'USD';
+  document.getElementById('financeAmount').value = entry ? entry.amount : '';
+  document.getElementById('financeDate').value = entry ? entry.date : new Date().toISOString().slice(0, 10);
+  document.getElementById('financeConcept').value = entry ? entry.concept || '' : '';
+  document.getElementById('financeCategory').value =
+    entry ? entry.category || 'Otro' : type === 'pago' ? 'Materiales / Telas' : 'Venta / Pedido';
+  document.getElementById('financeMethod').value = entry ? entry.method || 'Pago Móvil' : 'Pago Móvil';
+  document.getElementById('financeNotes').value = entry ? entry.notes || '' : '';
+  dialog.showModal();
+}
+
+document.getElementById('financeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const editId = document.getElementById('financeEditId').value;
+  const targetSpace = document.getElementById('financeEditSpace').value || state.space;
+  const sp = state.data[targetSpace];
+  sp.finances = sp.finances || [];
+
+  const amount = parseFloat(document.getElementById('financeAmount').value);
+  const concept = document.getElementById('financeConcept').value.trim();
+  if (!concept || !(amount > 0)) return;
+
+  const payload = {
+    type: document.getElementById('financeType').value === 'pago' ? 'pago' : 'ingreso',
+    currency: document.getElementById('financeCurrency').value === 'VES' ? 'VES' : 'USD',
+    amount,
+    date: document.getElementById('financeDate').value || new Date().toISOString().slice(0, 10),
+    concept,
+    category: document.getElementById('financeCategory').value,
+    method: document.getElementById('financeMethod').value,
+    notes: document.getElementById('financeNotes').value.trim(),
+    updatedAt: new Date().toISOString()
+  };
+
+  if (editId) {
+    const existing = sp.finances.find((f) => f.id === editId);
+    if (existing) Object.assign(existing, payload);
+    showToast('Movimiento actualizado.');
+  } else {
+    sp.finances.unshift({
+      id: generateId('fin'),
+      createdAt: new Date().toISOString(),
+      ...payload
+    });
+    showToast(payload.type === 'pago' ? 'Pago registrado.' : 'Ingreso registrado.');
+  }
+
+  document.getElementById('financeDialog').close();
+  state.data[targetSpace] = await saveSpaceData(targetSpace, sp);
+  updateHeaderCounts();
+  if (drive.isConfigured()) {
+    pushSpaceToDrive(targetSpace);
+  }
+  renderAll();
+});
+
+function requestDeleteFinance(entry, targetSpace) {
+  state.pendingDelete = { type: 'finance', entry, targetSpace };
+  const curSymbol = entry.currency === 'VES' ? 'Bs ' : '$';
+  document.getElementById('confirmDeleteTitle').textContent = 'Eliminar Movimiento';
+  document.getElementById('confirmDeleteText').textContent =
+    `¿Seguro que deseas eliminar "${entry.concept}" (${formatMoney(entry.amount, curSymbol)})?`;
+  document.getElementById('deleteDriveOptionWrap').hidden = true;
+  document.getElementById('confirmDeleteDialog').showModal();
 }
 
 /* ==========================================================================
@@ -1896,6 +2269,17 @@ document.getElementById('confirmDeleteExecuteBtn').addEventListener('click', asy
     await persistCurrentSpace(true);
     renderAll();
     showToast(`Cotización ${target.quote.code} eliminada.`);
+  } else if (target.type === 'finance') {
+    const finSpace = target.targetSpace || state.space;
+    const finData = state.data[finSpace];
+    finData.finances = (finData.finances || []).filter((f) => f.id !== target.entry.id);
+    state.data[finSpace] = await saveSpaceData(finSpace, finData);
+    updateHeaderCounts();
+    if (drive.isConfigured()) {
+      pushSpaceToDrive(finSpace);
+    }
+    renderAll();
+    showToast('Movimiento eliminado.');
   }
 
   state.pendingDelete = null;

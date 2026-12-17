@@ -32,6 +32,7 @@ export function createEmptySpace(id) {
     id,
     orders: [],
     quotes: [],
+    finances: [],
     nextOrderNum: 1,
     nextQuoteNum: 1,
     updatedAt: new Date().toISOString()
@@ -43,7 +44,13 @@ export async function getSpaceData(spaceId) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('spaces', 'readonly');
     const req = tx.objectStore('spaces').get(spaceId);
-    req.onsuccess = () => resolve(req.result || createEmptySpace(spaceId));
+    req.onsuccess = () => {
+      const rec = req.result || createEmptySpace(spaceId);
+      if (!Array.isArray(rec.orders)) rec.orders = [];
+      if (!Array.isArray(rec.quotes)) rec.quotes = [];
+      if (!Array.isArray(rec.finances)) rec.finances = [];
+      resolve(rec);
+    };
     req.onerror = () => reject(req.error);
   });
 }
