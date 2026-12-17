@@ -1080,11 +1080,19 @@ function renderQuotesList(container) {
 }
 
 /* ==========================================================================
-   VISTA 3B: FINANZAS (CAPITAL EN USD Y BS + INGRESOS Y PAGOS)
+   VISTA 3B: FINANZAS (CAPITAL EN USD, USDT Y BS + INGRESOS Y PAGOS)
    ========================================================================== */
+function financeCurrencyPrefix(code) {
+  if (code === 'VES') return 'Bs ';
+  if (code === 'USDT') return 'USDT ';
+  return '$';
+}
+
 function computeFinanceSummary(entries) {
   let usdIn = 0;
   let usdOut = 0;
+  let usdtIn = 0;
+  let usdtOut = 0;
   let vesIn = 0;
   let vesOut = 0;
   for (const e of entries) {
@@ -1092,6 +1100,9 @@ function computeFinanceSummary(entries) {
     if (e.currency === 'VES') {
       if (e.type === 'pago') vesOut += amt;
       else vesIn += amt;
+    } else if (e.currency === 'USDT') {
+      if (e.type === 'pago') usdtOut += amt;
+      else usdtIn += amt;
     } else {
       if (e.type === 'pago') usdOut += amt;
       else usdIn += amt;
@@ -1101,6 +1112,9 @@ function computeFinanceSummary(entries) {
     usdIn,
     usdOut,
     usdBalance: usdIn - usdOut,
+    usdtIn,
+    usdtOut,
+    usdtBalance: usdtIn - usdtOut,
     vesIn,
     vesOut,
     vesBalance: vesIn - vesOut
@@ -1123,13 +1137,14 @@ function renderFinances(container) {
   const entries = getFinanceEntriesForScope();
   const summary = computeFinanceSummary(entries);
   const rate = Number(state.settings.exchangeRate) || 0;
-  const combinedUsdEquiv = rate > 0 ? summary.usdBalance + summary.vesBalance / rate : null;
+  const combinedUsdEquiv = rate > 0 ? summary.usdBalance + summary.usdtBalance + summary.vesBalance / rate : null;
 
   const q = state.financeSearch.trim().toLowerCase();
   const filtered = entries.filter((item) => {
     if (state.financeFilter === 'ingreso' && item.type !== 'ingreso') return false;
     if (state.financeFilter === 'pago' && item.type !== 'pago') return false;
     if (state.financeFilter === 'USD' && item.currency !== 'USD') return false;
+    if (state.financeFilter === 'USDT' && item.currency !== 'USDT') return false;
     if (state.financeFilter === 'VES' && item.currency !== 'VES') return false;
     if (!q) return true;
     return (
@@ -1186,6 +1201,20 @@ function renderFinances(container) {
 
       <article class="capital-card is-highlight">
         <div class="capital-card-top">
+          <span class="t-mono t-muted">CAPITAL DISPONIBLE USDT</span>
+          <span class="code-badge">USDT</span>
+        </div>
+        <div class="capital-amount ${summary.usdtBalance < 0 ? 'is-negative' : ''}">
+          ${summary.usdtBalance < 0 ? '−' : ''}${esc(formatMoney(Math.abs(summary.usdtBalance), 'USDT '))}
+        </div>
+        <div class="capital-breakdown">
+          <span>INGRESOS: <span class="val-in">+${esc(formatMoney(summary.usdtIn, 'USDT '))}</span></span>
+          <span>PAGOS: <span class="val-out">−${esc(formatMoney(summary.usdtOut, 'USDT '))}</span></span>
+        </div>
+      </article>
+
+      <article class="capital-card is-highlight">
+        <div class="capital-card-top">
           <span class="t-mono t-muted">CAPITAL DISPONIBLE BOLÍVARES</span>
           <span class="code-badge">VES Bs</span>
         </div>
@@ -1204,7 +1233,7 @@ function renderFinances(container) {
         <article class="capital-card">
           <div class="capital-card-top">
             <span class="t-mono t-muted">CAPITAL TOTAL EQUIVALENTE</span>
-            <span class="code-badge">USD + BS</span>
+            <span class="code-badge">USD + USDT + BS</span>
           </div>
           <div class="capital-amount ${combinedUsdEquiv < 0 ? 'is-negative' : ''}">
             ${combinedUsdEquiv < 0 ? '−' : ''}${esc(formatMoney(Math.abs(combinedUsdEquiv), '$'))}
@@ -1223,7 +1252,7 @@ function renderFinances(container) {
     <div class="rate-bar">
       <div>
         <span class="t-mono" style="display:block;">TASA DE REFERENCIA (OPCIONAL)</span>
-        <span class="t-muted" style="font-size:0.8rem;">Coloca la tasa Bs/$ del día para ver tu capital total unificado en dólares.</span>
+        <span class="t-muted" style="font-size:0.8rem;">Coloca la tasa Bs/$ del día para ver tu capital total unificado (USD + USDT + Bs).</span>
       </div>
       <div class="rate-input-group">
         <label for="exchangeRateInput" class="t-mono t-muted">1 $ =</label>
@@ -1247,6 +1276,7 @@ function renderFinances(container) {
           { id: 'ingreso', label: 'Ingresos' },
           { id: 'pago', label: 'Pagos' },
           { id: 'USD', label: 'USD ($)' },
+          { id: 'USDT', label: 'USDT' },
           { id: 'VES', label: 'Bs' }
         ]
           .map(
@@ -1263,7 +1293,7 @@ function renderFinances(container) {
       <div class="empty-state">
         <span class="empty-state-tape">/// SIN MOVIMIENTOS ${state.financeFilter !== 'all' || q ? 'CON ESTE FILTRO' : 'TODAVÍA'} ///</span>
         <p class="t-muted" style="margin:0; max-width:440px;">
-          Registra tus ingresos y pagos en dólares ($) o bolívares (Bs) para conocer siempre tu capital real disponible.
+          Registra tus ingresos y pagos en dólares ($), USDT o bolívares (Bs) para conocer siempre tu capital real disponible.
         </p>
         <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:6px;">
           <button type="button" class="btn btn-primary" id="emptyNewIncomeBtn">+ Registrar Ingreso</button>
@@ -1276,7 +1306,7 @@ function renderFinances(container) {
         ${filtered
           .map((item) => {
             const isOut = item.type === 'pago';
-            const curSymbol = item.currency === 'VES' ? 'Bs ' : '$';
+            const curSymbol = financeCurrencyPrefix(item.currency);
             return `
               <article class="finance-row">
                 <div class="finance-row-left">
@@ -1395,9 +1425,12 @@ document.getElementById('financeForm').addEventListener('submit', async (e) => {
   const concept = document.getElementById('financeConcept').value.trim();
   if (!concept || !(amount > 0)) return;
 
+  const rawCurrency = document.getElementById('financeCurrency').value;
+  const currency = rawCurrency === 'VES' || rawCurrency === 'USDT' ? rawCurrency : 'USD';
+
   const payload = {
     type: document.getElementById('financeType').value === 'pago' ? 'pago' : 'ingreso',
-    currency: document.getElementById('financeCurrency').value === 'VES' ? 'VES' : 'USD',
+    currency,
     amount,
     date: document.getElementById('financeDate').value || new Date().toISOString().slice(0, 10),
     concept,
@@ -1431,7 +1464,7 @@ document.getElementById('financeForm').addEventListener('submit', async (e) => {
 
 function requestDeleteFinance(entry, targetSpace) {
   state.pendingDelete = { type: 'finance', entry, targetSpace };
-  const curSymbol = entry.currency === 'VES' ? 'Bs ' : '$';
+  const curSymbol = financeCurrencyPrefix(entry.currency);
   document.getElementById('confirmDeleteTitle').textContent = 'Eliminar Movimiento';
   document.getElementById('confirmDeleteText').textContent =
     `¿Seguro que deseas eliminar "${entry.concept}" (${formatMoney(entry.amount, curSymbol)})?`;
