@@ -33,6 +33,7 @@ export function createEmptySpace(id) {
     orders: [],
     quotes: [],
     finances: [],
+    stock: [],
     nextOrderNum: 1,
     nextQuoteNum: 1,
     updatedAt: new Date().toISOString()
@@ -49,6 +50,7 @@ export async function getSpaceData(spaceId) {
       if (!Array.isArray(rec.orders)) rec.orders = [];
       if (!Array.isArray(rec.quotes)) rec.quotes = [];
       if (!Array.isArray(rec.finances)) rec.finances = [];
+      if (!Array.isArray(rec.stock)) rec.stock = [];
       resolve(rec);
     };
     req.onerror = () => reject(req.error);

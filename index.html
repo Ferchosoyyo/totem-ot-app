@@ -92,6 +92,10 @@
             <span>Finanzas</span>
             <span class="tab-count" id="tabFinancesCount">0</span>
           </button>
+          <button type="button" class="tab-btn" role="tab" data-tab="stock" aria-selected="false">
+            <span>Stock</span>
+            <span class="tab-count" id="tabStockCount">0</span>
+          </button>
           <button type="button" class="tab-btn" role="tab" data-tab="settings" aria-selected="false">
             <span>Drive y Ajustes</span>
           </button>
@@ -108,33 +112,36 @@
     <!-- Renderizado dinámicamente por js/app.js -->
   </main>
 
-  <!-- Navegación Inferior Móvil -->
+  <!-- Navegación Inferior Móvil (Solo iconos, 5 apartados) -->
   <nav class="mobile-nav" aria-label="Navegación móvil">
-    <button type="button" class="mobile-nav-btn" data-tab="orders" aria-selected="true">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <button type="button" class="mobile-nav-btn" data-tab="orders" aria-selected="true" aria-label="Pedidos" title="Pedidos">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
         <path d="m3.3 7 8.7 5 8.7-5M12 22V12"></path>
       </svg>
-      <span>Pedidos</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-tab="quotes" aria-selected="false">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <button type="button" class="mobile-nav-btn" data-tab="quotes" aria-selected="false" aria-label="Cotizaciones" title="Cotizaciones">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
         <path d="M14 2v6h6M8 13h8M8 17h5"></path>
       </svg>
-      <span>Cotizaciones</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-tab="finances" aria-selected="false">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <button type="button" class="mobile-nav-btn" data-tab="finances" aria-selected="false" aria-label="Finanzas" title="Finanzas">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
       </svg>
-      <span>Finanzas</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-tab="settings" aria-selected="false">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <button type="button" class="mobile-nav-btn" data-tab="stock" aria-selected="false" aria-label="Stock" title="Stock">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="m12 3 9 4.5-9 4.5-9-4.5Z"></path>
+        <path d="m3 12 9 4.5 9-4.5"></path>
+        <path d="m3 16.5 9 4.5 9-4.5"></path>
+      </svg>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="settings" aria-selected="false" aria-label="Drive y Ajustes" title="Drive y Ajustes">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
       </svg>
-      <span>Drive</span>
     </button>
   </nav>
 
@@ -417,6 +424,86 @@
     <div class="dialog-foot">
       <button type="button" class="btn" data-close-dialog="financeDialog">Cancelar</button>
       <button type="submit" form="financeForm" class="btn btn-primary" id="financeSaveBtn">Guardar Movimiento</button>
+    </div>
+  </dialog>
+
+  <!-- 3C. Modal Crear / Editar Artículo de Stock -->
+  <dialog id="stockDialog" closedby="any" aria-labelledby="stockDialogTitle">
+    <div class="dialog-head">
+      <h1 id="stockDialogTitle">Nuevo Artículo de Stock</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="stockDialog" aria-label="Cerrar">✕</button>
+    </div>
+    <form id="stockForm" class="dialog-body form-stack">
+      <input type="hidden" id="stockEditId">
+
+      <div class="form-row">
+        <div class="field">
+          <label for="stockName">Nombre del Artículo *</label>
+          <input type="text" id="stockName" required placeholder="Ej: Franela Oversize 240g, Papel DTF, Etiqueta tejida..." autofocus>
+        </div>
+        <div class="field">
+          <label for="stockCategory">Categoría *</label>
+          <select id="stockCategory" required>
+            <option value="Prendas">Prendas</option>
+            <option value="Otros">Otros</option>
+            <option value="Insumos">Insumos</option>
+            <option value="Valor agregado">Valor agregado</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="stockVariant">Talla / Color / Variante</label>
+          <input type="text" id="stockVariant" placeholder="Ej: M · Negro, 60cm × 100m, Pack ×50">
+        </div>
+        <div class="field">
+          <label for="stockLocation">Ubicación / Estante</label>
+          <input type="text" id="stockLocation" placeholder="Ej: Estante A2, Caja 3, Taller">
+        </div>
+      </div>
+
+      <div class="form-row-3">
+        <div class="field">
+          <label for="stockQty">Cantidad Actual *</label>
+          <input type="number" id="stockQty" min="0" step="1" required value="0">
+        </div>
+        <div class="field">
+          <label for="stockUnit">Unidad</label>
+          <select id="stockUnit">
+            <option value="uds">uds</option>
+            <option value="m">m</option>
+            <option value="kg">kg</option>
+            <option value="rollos">rollos</option>
+            <option value="pares">pares</option>
+            <option value="cajas">cajas</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="stockMinQty">Stock Mínimo (Alerta)</label>
+          <input type="number" id="stockMinQty" min="0" step="1" value="0">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="stockCost">Costo Unitario ($ Opcional)</label>
+          <input type="number" id="stockCost" min="0" step="0.01" placeholder="0.00">
+        </div>
+        <div class="field">
+          <label for="stockPrice">Precio Ref. ($ Opcional)</label>
+          <input type="number" id="stockPrice" min="0" step="0.01" placeholder="0.00">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="stockNotes">Notas (Opcional)</label>
+        <textarea id="stockNotes" placeholder="Proveedor, especificaciones de tela, observaciones..."></textarea>
+      </div>
+    </form>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="stockDialog">Cancelar</button>
+      <button type="submit" form="stockForm" class="btn btn-primary" id="stockSaveBtn">Guardar en Stock</button>
     </div>
   </dialog>
 

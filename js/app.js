@@ -30,6 +30,9 @@ const QUOTE_STATUSES = [
   { id: 'rechazada', label: 'RECHAZADA' }
 ];
 
+const STOCK_CATEGORIES = ['Prendas', 'Otros', 'Insumos', 'Valor agregado'];
+const VALID_TABS = ['orders', 'quotes', 'finances', 'stock', 'settings'];
+
 const SPACE_META = {
   totem: {
     name: 'TOTEM',
@@ -53,7 +56,7 @@ const drive = new DriveSyncClient();
 
 const state = {
   space: localStorage.getItem('totem_active_space') === 'ot' ? 'ot' : 'totem',
-  tab: 'orders', // 'orders' | 'quotes' | 'finances' | 'settings'
+  tab: 'orders', // 'orders' | 'quotes' | 'finances' | 'stock' | 'settings'
   selectedOrderId: null,
   orderSearch: '',
   orderFilter: 'all',
@@ -61,6 +64,8 @@ const state = {
   financeSearch: '',
   financeFilter: 'all', // 'all' | 'ingreso' | 'pago' | 'USD' | 'VES'
   financeScope: 'current', // 'current' | 'combined'
+  stockSearch: '',
+  stockCategory: 'all', // 'all' | 'Prendas' | 'Otros' | 'Insumos' | 'Valor agregado'
   syncState: 'local', // 'local' | 'syncing' | 'synced' | 'error'
   settings: {},
   data: {
@@ -318,7 +323,13 @@ async function syncBidirectional(silent = false) {
       const localData = state.data[sp];
       const remoteData = remote[sp];
 
-      if (!remoteData && (localData.orders.length || localData.quotes.length || (localData.finances?.length || 0))) {
+      if (
+        !remoteData &&
+        (localData.orders.length ||
+          localData.quotes.length ||
+          (localData.finances?.length || 0) ||
+          (localData.stock?.length || 0))
+      ) {
         // First push from local to Drive
         await uploadPendingImagesForSpace(sp);
         await drive.pushSpace(sp, state.data[sp]);
@@ -326,17 +337,22 @@ async function syncBidirectional(silent = false) {
         const localTime = Date.parse(localData.updatedAt || 0) || 0;
         const remoteTime = Date.parse(remoteData.updatedAt || 0) || 0;
         const localHasData =
-          localData.orders.length > 0 || localData.quotes.length > 0 || (localData.finances?.length || 0) > 0;
+          localData.orders.length > 0 ||
+          localData.quotes.length > 0 ||
+          (localData.finances?.length || 0) > 0 ||
+          (localData.stock?.length || 0) > 0;
         const remoteHasData =
           (remoteData.orders?.length || 0) > 0 ||
           (remoteData.quotes?.length || 0) > 0 ||
-          (remoteData.finances?.length || 0) > 0;
+          (remoteData.finances?.length || 0) > 0 ||
+          (remoteData.stock?.length || 0) > 0;
 
         if (remoteTime > localTime || (!localHasData && remoteHasData)) {
           state.data[sp] = await saveSpaceData(sp, {
             ...createEmptySpace(sp),
             ...remoteData,
             finances: Array.isArray(remoteData.finances) ? remoteData.finances : [],
+            stock: Array.isArray(remoteData.stock) ? remoteData.stock : [],
             id: sp
           });
         } else if (localTime > remoteTime) {
@@ -400,9 +416,11 @@ function updateHeaderCounts() {
   const ordersEl = document.getElementById('tabOrdersCount');
   const quotesEl = document.getElementById('tabQuotesCount');
   const financesEl = document.getElementById('tabFinancesCount');
+  const stockEl = document.getElementById('tabStockCount');
   if (ordersEl) ordersEl.textContent = String((sp.orders || []).length);
   if (quotesEl) quotesEl.textContent = String((sp.quotes || []).length);
   if (financesEl) financesEl.textContent = String((sp.finances || []).length);
+  if (stockEl) stockEl.textContent = String((sp.stock || []).length);
 }
 
 function switchSpace(newSpace) {
@@ -413,12 +431,14 @@ function switchSpace(newSpace) {
   state.orderFilter = 'all';
   state.quoteSearch = '';
   state.financeSearch = '';
+  state.stockSearch = '';
+  state.stockCategory = 'all';
   try { localStorage.setItem('totem_active_space', newSpace); } catch {}
   renderAll();
 }
 
 function switchTab(newTab) {
-  state.tab = newTab;
+  state.tab = VALID_TABS.includes(newTab) ? newTab : 'orders';
   state.selectedOrderId = null;
   renderAll();
 }
@@ -443,8 +463,13 @@ function renderMain() {
     renderQuotesList(main);
   } else if (state.tab === 'finances') {
     renderFinances(main);
-  } else {
+  } else if (state.tab === 'stock') {
+    renderStock(main);
+  } else if (state.tab === 'settings') {
     renderSettings(main);
+  } else {
+    state.tab = 'orders';
+    renderOrdersList(main);
   }
 }
 
@@ -1473,7 +1498,281 @@ function requestDeleteFinance(entry, targetSpace) {
 }
 
 /* ==========================================================================
-   VISTA 4: DRIVE Y AJUSTES
+   VISTA 4: STOCK / INVENTARIO
+   ========================================================================== */
+function getStockStatus(item) {
+  const qty = Number(item.qty) || 0;
+  const minQty = Number(item.minQty) || 0;
+  if (qty <= 0) return { id: 'agotado', label: 'AGOTADO' };
+  if (minQty > 0 && qty <= minQty) return { id: 'stock_bajo', label: 'STOCK BAJO' };
+  return { id: 'disponible', label: 'DISPONIBLE' };
+}
+
+function renderStock(container) {
+  const meta = SPACE_META[state.space];
+  const sp = currentSpaceData();
+  const items = sp.stock || [];
+
+  const totalUnits = items.reduce((acc, it) => acc + (Number(it.qty) || 0), 0);
+  const lowOrEmptyCount = items.filter((it) => {
+    const st = getStockStatus(it);
+    return st.id === 'agotado' || st.id === 'stock_bajo';
+  }).length;
+  const estimatedValue = items.reduce((acc, it) => {
+    const unitVal = Number(it.cost) > 0 ? Number(it.cost) : Number(it.price) || 0;
+    return acc + (Number(it.qty) || 0) * unitVal;
+  }, 0);
+
+  const q = state.stockSearch.trim().toLowerCase();
+  const filtered = items.filter((it) => {
+    if (state.stockCategory !== 'all' && it.category !== state.stockCategory) return false;
+    if (!q) return true;
+    return (
+      (it.name || '').toLowerCase().includes(q) ||
+      (it.category || '').toLowerCase().includes(q) ||
+      (it.variant || '').toLowerCase().includes(q) ||
+      (it.location || '').toLowerCase().includes(q) ||
+      (it.notes || '').toLowerCase().includes(q)
+    );
+  });
+
+  container.innerHTML = `
+    <section class="section-hero">
+      <div class="section-hero-title">
+        <span class="hero-kicker">
+          <svg class="reg-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="6"></circle><path d="M12 2v20M2 12h20"></path>
+          </svg>
+          <span>${esc(meta.name)} /// INVENTARIO</span>
+        </span>
+        <h1>Stock ${esc(meta.name)}</h1>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" id="newStockBtn">+ Nuevo Artículo</button>
+      </div>
+    </section>
+
+    <div class="stats-strip">
+      <div class="stat-cell">
+        <div class="stat-label">Artículos</div>
+        <div class="stat-value">${items.length}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">Unidades Totales</div>
+        <div class="stat-value">${totalUnits}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">Stock Bajo / Agotado</div>
+        <div class="stat-value ${lowOrEmptyCount > 0 ? 't-accent' : ''}">${lowOrEmptyCount}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">Valor Estimado</div>
+        <div class="stat-value">${esc(formatMoney(estimatedValue, '$'))}</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input type="search" id="stockSearchInput" value="${esc(state.stockSearch)}" placeholder="Buscar por nombre, talla, variante, ubicación...">
+      </div>
+      <div class="filter-pills" role="group" aria-label="Filtrar por categoría de stock">
+        <button type="button" class="filter-pill" data-stock-cat="all" aria-pressed="${state.stockCategory === 'all'}">Todos</button>
+        ${STOCK_CATEGORIES.map(
+          (cat) => `
+          <button type="button" class="filter-pill" data-stock-cat="${esc(cat)}" aria-pressed="${state.stockCategory === cat}">${esc(cat)}</button>
+        `
+        ).join('')}
+      </div>
+    </div>
+
+    ${
+      filtered.length === 0
+        ? `
+      <div class="empty-state">
+        <div class="empty-state-tape">/// SIN ARTÍCULOS EN STOCK ///</div>
+        <p class="t-muted" style="max-width:420px; margin:0 auto 18px;">
+          ${items.length === 0 ? `Registra tu inventario de ${esc(meta.name)} en Prendas, Otros, Insumos o Valor agregado.` : 'No hay artículos que coincidan con el filtro actual.'}
+        </p>
+        <button type="button" class="btn btn-primary" id="emptyNewStockBtn">+ Agregar Artículo al Stock</button>
+      </div>
+    `
+        : `
+      <div class="stock-grid">
+        ${filtered
+          .map((item) => {
+            const st = getStockStatus(item);
+            const qty = Number(item.qty) || 0;
+            const unit = item.unit || 'uds';
+            return `
+          <article class="stock-card">
+            <div class="stock-card-top">
+              <span class="code-badge">${esc(item.category || 'Otros')}</span>
+              <span class="status-chip" data-status="${st.id}">${st.label}</span>
+            </div>
+            <h2 class="stock-card-title">${esc(item.name)}</h2>
+            <div class="item-specs">
+              ${item.variant ? `<span class="spec-tag">${esc(item.variant)}</span>` : ''}
+              ${item.location ? `<span class="spec-tag">${esc(item.location)}</span>` : ''}
+              ${Number(item.minQty) > 0 ? `<span class="spec-tag">Mín: ${esc(item.minQty)} ${esc(unit)}</span>` : ''}
+              ${Number(item.cost) > 0 ? `<span class="spec-tag">Costo: ${esc(formatMoney(item.cost, '$'))}</span>` : ''}
+              ${Number(item.price) > 0 ? `<span class="spec-tag">Ref: ${esc(formatMoney(item.price, '$'))}</span>` : ''}
+            </div>
+            ${item.notes ? `<p class="t-muted" style="margin:0; font-size:0.84rem;">${esc(item.notes)}</p>` : ''}
+            <div class="stock-card-foot">
+              <div class="stock-qty-bar" aria-label="Ajustar cantidad de ${esc(item.name)}">
+                <button type="button" class="stock-qty-btn" data-stock-dec="${esc(item.id)}" aria-label="Restar 1" title="Restar 1">−</button>
+                <span class="stock-qty-val">${qty} ${esc(unit)}</span>
+                <button type="button" class="stock-qty-btn" data-stock-inc="${esc(item.id)}" aria-label="Sumar 1" title="Sumar 1">+</button>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-sm" data-edit-stock="${esc(item.id)}">Editar</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-delete-stock="${esc(item.id)}" aria-label="Eliminar ${esc(item.name)}" title="Eliminar">✕</button>
+              </div>
+            </div>
+          </article>
+        `;
+          })
+          .join('')}
+      </div>
+    `
+    }
+  `;
+
+  container.querySelector('#newStockBtn')?.addEventListener('click', () => openStockModal(null));
+  container.querySelector('#emptyNewStockBtn')?.addEventListener('click', () => openStockModal(null));
+
+  container.querySelectorAll('[data-stock-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.stockCategory = btn.dataset.stockCat;
+      renderStock(container);
+    });
+  });
+
+  const searchInput = container.querySelector('#stockSearchInput');
+  searchInput?.addEventListener('input', (e) => {
+    state.stockSearch = e.target.value;
+    renderStock(container);
+    const next = container.querySelector('#stockSearchInput');
+    if (next) {
+      next.focus();
+      next.setSelectionRange(next.value.length, next.value.length);
+    }
+  });
+
+  container.querySelectorAll('[data-stock-dec]').forEach((btn) => {
+    btn.addEventListener('click', () => adjustStockQty(btn.dataset.stockDec, -1));
+  });
+
+  container.querySelectorAll('[data-stock-inc]').forEach((btn) => {
+    btn.addEventListener('click', () => adjustStockQty(btn.dataset.stockInc, 1));
+  });
+
+  container.querySelectorAll('[data-edit-stock]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = (currentSpaceData().stock || []).find((x) => x.id === btn.dataset.editStock);
+      if (item) openStockModal(item);
+    });
+  });
+
+  container.querySelectorAll('[data-delete-stock]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = (currentSpaceData().stock || []).find((x) => x.id === btn.dataset.deleteStock);
+      if (item) requestDeleteStock(item);
+    });
+  });
+}
+
+function openStockModal(item = null) {
+  const dialog = document.getElementById('stockDialog');
+  const meta = SPACE_META[state.space];
+  document.getElementById('stockDialogTitle').textContent = item
+    ? `Editar Artículo — ${meta.name}`
+    : `Nuevo Artículo de Stock — ${meta.name}`;
+  document.getElementById('stockEditId').value = item ? item.id : '';
+  document.getElementById('stockName').value = item ? item.name || '' : '';
+  document.getElementById('stockCategory').value =
+    item && STOCK_CATEGORIES.includes(item.category) ? item.category : 'Prendas';
+  document.getElementById('stockVariant').value = item ? item.variant || '' : '';
+  document.getElementById('stockLocation').value = item ? item.location || '' : '';
+  document.getElementById('stockQty').value = item ? Number(item.qty) || 0 : 0;
+  document.getElementById('stockUnit').value = item ? item.unit || 'uds' : 'uds';
+  document.getElementById('stockMinQty').value = item ? Number(item.minQty) || 0 : 0;
+  document.getElementById('stockCost').value = item && Number(item.cost) > 0 ? item.cost : '';
+  document.getElementById('stockPrice').value = item && Number(item.price) > 0 ? item.price : '';
+  document.getElementById('stockNotes').value = item ? item.notes || '' : '';
+  dialog.showModal();
+}
+
+document.getElementById('stockForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const sp = currentSpaceData();
+  sp.stock = sp.stock || [];
+  const editId = document.getElementById('stockEditId').value;
+
+  const name = document.getElementById('stockName').value.trim();
+  if (!name) return;
+
+  const rawCategory = document.getElementById('stockCategory').value;
+  const category = STOCK_CATEGORIES.includes(rawCategory) ? rawCategory : 'Otros';
+
+  const payload = {
+    name,
+    category,
+    variant: document.getElementById('stockVariant').value.trim(),
+    location: document.getElementById('stockLocation').value.trim(),
+    qty: Math.max(0, Number(document.getElementById('stockQty').value) || 0),
+    unit: document.getElementById('stockUnit').value || 'uds',
+    minQty: Math.max(0, Number(document.getElementById('stockMinQty').value) || 0),
+    cost: Math.max(0, parseFloat(document.getElementById('stockCost').value) || 0),
+    price: Math.max(0, parseFloat(document.getElementById('stockPrice').value) || 0),
+    notes: document.getElementById('stockNotes').value.trim(),
+    updatedAt: new Date().toISOString()
+  };
+
+  if (editId) {
+    const existing = sp.stock.find((it) => it.id === editId);
+    if (existing) Object.assign(existing, payload);
+    showToast('Artículo de stock actualizado.');
+  } else {
+    sp.stock.unshift({
+      id: generateId('stk'),
+      createdAt: new Date().toISOString(),
+      ...payload
+    });
+    showToast('Artículo agregado al stock.');
+  }
+
+  document.getElementById('stockDialog').close();
+  await persistCurrentSpace(true);
+  renderAll();
+});
+
+async function adjustStockQty(itemId, delta) {
+  const sp = currentSpaceData();
+  const item = (sp.stock || []).find((it) => it.id === itemId);
+  if (!item) return;
+  const nextQty = Math.max(0, (Number(item.qty) || 0) + delta);
+  if (nextQty === (Number(item.qty) || 0)) return;
+  item.qty = nextQty;
+  item.updatedAt = new Date().toISOString();
+  await persistCurrentSpace(true);
+  renderAll();
+}
+
+function requestDeleteStock(item) {
+  state.pendingDelete = { type: 'stock', item };
+  document.getElementById('confirmDeleteTitle').textContent = 'Eliminar de Stock';
+  document.getElementById('confirmDeleteText').textContent =
+    `¿Seguro que deseas eliminar "${item.name}" (${item.category}) del inventario?`;
+  document.getElementById('deleteDriveOptionWrap').hidden = true;
+  document.getElementById('confirmDeleteDialog').showModal();
+}
+
+/* ==========================================================================
+   VISTA 5: DRIVE Y AJUSTES
    ========================================================================== */
 function renderSettings(container) {
   const storedTheme = getStoredTheme(); // 'dark' | 'light' | null
@@ -1679,8 +1978,28 @@ function renderSettings(container) {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      if (parsed.totem) state.data.totem = await saveSpaceData('totem', { ...createEmptySpace('totem'), ...parsed.totem, id: 'totem' });
-      if (parsed.ot) state.data.ot = await saveSpaceData('ot', { ...createEmptySpace('ot'), ...parsed.ot, id: 'ot' });
+      if (parsed.totem) {
+        state.data.totem = await saveSpaceData('totem', {
+          ...createEmptySpace('totem'),
+          ...parsed.totem,
+          orders: Array.isArray(parsed.totem.orders) ? parsed.totem.orders : [],
+          quotes: Array.isArray(parsed.totem.quotes) ? parsed.totem.quotes : [],
+          finances: Array.isArray(parsed.totem.finances) ? parsed.totem.finances : [],
+          stock: Array.isArray(parsed.totem.stock) ? parsed.totem.stock : [],
+          id: 'totem'
+        });
+      }
+      if (parsed.ot) {
+        state.data.ot = await saveSpaceData('ot', {
+          ...createEmptySpace('ot'),
+          ...parsed.ot,
+          orders: Array.isArray(parsed.ot.orders) ? parsed.ot.orders : [],
+          quotes: Array.isArray(parsed.ot.quotes) ? parsed.ot.quotes : [],
+          finances: Array.isArray(parsed.ot.finances) ? parsed.ot.finances : [],
+          stock: Array.isArray(parsed.ot.stock) ? parsed.ot.stock : [],
+          id: 'ot'
+        });
+      }
       renderAll();
       showToast('Respaldo importado correctamente.');
       if (drive.isConfigured()) {
@@ -2313,6 +2632,11 @@ document.getElementById('confirmDeleteExecuteBtn').addEventListener('click', asy
     }
     renderAll();
     showToast('Movimiento eliminado.');
+  } else if (target.type === 'stock') {
+    sp.stock = (sp.stock || []).filter((s) => s.id !== target.item.id);
+    await persistCurrentSpace(true);
+    renderAll();
+    showToast(`"${target.item.name}" eliminado del stock.`);
   }
 
   state.pendingDelete = null;

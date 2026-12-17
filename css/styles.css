@@ -429,7 +429,7 @@ a:hover {
   background: var(--bg-surface);
   border-top: 1px solid var(--border-strong);
   z-index: 45;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
@@ -441,7 +441,10 @@ a:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-size: 0.64rem;
   letter-spacing: 0.1em;
@@ -861,6 +864,11 @@ a:hover {
 .status-chip[data-status="enviada"] { color: var(--st-design); }
 .status-chip[data-status="aprobada"] { color: var(--st-ready); }
 .status-chip[data-status="rechazada"] { color: var(--st-prod); }
+
+/* Stock statuses */
+.status-chip[data-status="disponible"] { color: var(--st-ready); }
+.status-chip[data-status="stock_bajo"] { color: var(--st-pending); }
+.status-chip[data-status="agotado"] { color: var(--st-prod); }
 
 /* ==========================================================================
    VISTA DETALLE DE PEDIDO (ARTÍCULOS + REFERENCIAS + ESTATUS INDIVIDUAL)
@@ -1707,9 +1715,94 @@ dialog.dialog-lightbox {
 }
 
 /* ==========================================================================
+   VISTA STOCK / INVENTARIO
+   ========================================================================== */
+.stock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+}
+
+.stock-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 140ms ease;
+}
+
+.stock-card:hover {
+  border-color: var(--border-strong);
+}
+
+.stock-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stock-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.stock-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  margin-top: auto;
+}
+
+.stock-qty-bar {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.stock-qty-btn {
+  width: 32px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stock-qty-btn:hover {
+  background: var(--bg-hover);
+}
+
+.stock-qty-val {
+  min-width: 56px;
+  padding: 0 8px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  line-height: 30px;
+}
+
+/* ==========================================================================
    RESPONSIVE MÓVIL
    ========================================================================== */
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .desktop-tabs {
     display: none;
   }
@@ -1735,6 +1828,7 @@ dialog.dialog-lightbox {
   }
   .orders-grid,
   .quotes-list,
+  .stock-grid,
   .settings-grid {
     grid-template-columns: 1fr;
   }

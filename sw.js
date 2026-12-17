@@ -1,4 +1,4 @@
-const CACHE_NAME = 'totem-ot-v4';
+const CACHE_NAME = 'totem-ot-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -31,6 +31,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isAppShellOrCode(req, url) {
+  if (req.mode === 'navigate') return true;
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  return (
+    path.endsWith('/') ||
+    path.endsWith('.html') ||
+    path.endsWith('.js') ||
+    path.endsWith('.css') ||
+    path.endsWith('.json')
+  );
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -39,9 +52,11 @@ self.addEventListener('fetch', (event) => {
   if (url.hostname.includes('google.com') || url.hostname.includes('googleusercontent.com')) {
     return;
   }
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const networkFetch = fetch(req)
+
+  if (isAppShellOrCode(req, url)) {
+    // Network-first with cache fallback so index.html and js/app.js never get out of sync
+    event.respondWith(
+      fetch(req)
         .then((res) => {
           if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
@@ -49,8 +64,22 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => cached);
-      return cached || networkFetch;
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Cache-first for static image/binary assets
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      if (cached) return cached;
+      return fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      });
     })
   );
 });
